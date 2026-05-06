@@ -382,12 +382,84 @@
     <!-- TOOLTIP -->
     <div class="gantt-tooltip" id="tooltip" style="display:none;"></div>
 
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+
     <script>
     // ===== CONSTANTS =====
     const DAY_WIDTH = 28;
     const ROW_HEIGHT = 32;
     const STORAGE_KEY = 'gantt-chart-data-v2';
-    
+
+    // ===== FIREBASE YAPILANDIRMASI =====
+    // Adımlar:
+    // 1. https://console.firebase.google.com → "Proje oluştur"
+    // 2. Sol menü → "Realtime Database" → "Veritabanı oluştur" → "Test modunda başla"
+    // 3. Proje Ayarları (⚙️ simgesi) → "Proje yapılandırması" sekmesi → değerleri kopyalayın
+    const FIREBASE_CONFIG = {
+        apiKey:            "YOUR_API_KEY",
+        authDomain:        "YOUR_PROJECT_ID.firebaseapp.com",
+        databaseURL:       "https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com",
+        projectId:         "YOUR_PROJECT_ID",
+        storageBucket:     "YOUR_PROJECT_ID.appspot.com",
+        messagingSenderId: "YOUR_SENDER_ID",
+        appId:             "YOUR_APP_ID"
+    };
+    const FIREBASE_ENABLED = FIREBASE_CONFIG.apiKey !== "YOUR_API_KEY";
+    let db = null;
+    let logsCache = [];
+
+    function migrateStateData(data) {
+        if (!data.teamMembers || !Array.isArray(data.teamMembers))
+            data.teamMembers = ['Eda', 'Uğur', 'Cem', 'Bora'];
+        (data.categories || []).forEach(cat => {
+            (cat.tasks || []).forEach(task => {
+                if (!task.taskType) {
+                    const n = (task.name || '').toLowerCase();
+                    if (n.includes('mimari')) task.taskType = 'Mimari Yapı';
+                    else if (n.includes('analiz')) task.taskType = 'Analiz';
+                    else if (n.includes('test')) task.taskType = 'Test';
+                    else if (n.includes('kurulum')) task.taskType = 'Kurulum';
+                    else task.taskType = 'Development';
+                }
+                if (!task.assignees) {
+                    const str = task.assignee || '';
+                    task.assignees = str ? str.split(' - ').map(s => s.trim()).filter(Boolean) : [];
+                }
+            });
+        });
+    }
+
+    function initFirebase() {
+        if (!FIREBASE_ENABLED) return;
+        try {
+            firebase.initializeApp(FIREBASE_CONFIG);
+            db = firebase.database();
+            // Gerçek zamanlı durum dinleyicisi — tüm istemcilerde anlık güncelleme
+            db.ref('/gantt/state').on('value', snapshot => {
+                const data = snapshot.val();
+                if (!data) {
+                    // Firebase boş — mevcut state'i yükle
+                    if (!state.categories || !state.categories.length) state = getDefaultData();
+                    db.ref('/gantt/state').set(state).catch(e => console.warn(e));
+                } else {
+                    migrateStateData(data);
+                    state = data;
+                    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e) {}
+                }
+                render();
+            });
+            // Log dinleyicisi
+            db.ref('/gantt/logs').on('value', snapshot => {
+                const data = snapshot.val();
+                logsCache = data ? Object.values(data) : [];
+            });
+        } catch(e) {
+            console.warn('Firebase başlatılamadı, çevrimdışı mod aktif:', e);
+        }
+    }
+
     const TASK_TYPES = ['Kurulum', 'Mimari Yapı', 'Analiz', 'Development', 'Test'];
     const TASK_TYPE_COLORS = {
         'Kurulum':     '#9C27B0',
@@ -604,6 +676,7 @@
     // ===== PERSISTENCE =====
     function saveState() {
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e) {}
+        if (db) db.ref('/gantt/state').set(state).catch(e => console.warn('Kayıt hatası:', e));
     }
 
     function loadState() {
@@ -612,30 +685,7 @@
             if (stored) {
                 const parsed = JSON.parse(stored);
                 if (parsed.categories && parsed.holidays) {
-                    // Ensure teamMembers exists
-                    if (!parsed.teamMembers || !Array.isArray(parsed.teamMembers)) {
-                        parsed.teamMembers = ['Eda', 'Uğur', 'Cem', 'Bora'];
-                    }
-                    parsed.categories.forEach(cat => {
-                        if (cat.tasks) {
-                            cat.tasks.forEach(task => {
-                                // Migrate taskType
-                                if (!task.taskType) {
-                                    const n = (task.name || '').toLowerCase();
-                                    if (n.includes('mimari')) task.taskType = 'Mimari Yapı';
-                                    else if (n.includes('analiz')) task.taskType = 'Analiz';
-                                    else if (n.includes('test')) task.taskType = 'Test';
-                                    else if (n.includes('kurulum')) task.taskType = 'Kurulum';
-                                    else task.taskType = 'Development';
-                                }
-                                // Migrate assignee string -> assignees array
-                                if (!task.assignees) {
-                                    const str = task.assignee || '';
-                                    task.assignees = str ? str.split(' - ').map(s => s.trim()).filter(Boolean) : [];
-                                }
-                            });
-                        }
-                    });
+                    migrateStateData(parsed);
                     state = parsed;
                     return true;
                 }
@@ -741,8 +791,7 @@
     function getCurrentUser() { return currentUser || 'Anonim'; }
 
     function addLog(action, taskName, catName, changes) {
-        const logs = getLogs();
-        logs.push({
+        const entry = {
             id: newId('log'),
             timestamp: new Date().toISOString(),
             user: getCurrentUser(),
@@ -750,11 +799,18 @@
             taskName: taskName || '',
             catName: catName || '',
             changes: changes || []
-        });
-        try { localStorage.setItem(LOG_KEY, JSON.stringify(logs)); } catch(e) {}
+        };
+        if (db) {
+            db.ref('/gantt/logs').push(entry).catch(e => console.warn('Log hatası:', e));
+        } else {
+            const logs = getLogs();
+            logs.push(entry);
+            try { localStorage.setItem(LOG_KEY, JSON.stringify(logs)); } catch(e) {}
+        }
     }
 
     function getLogs() {
+        if (FIREBASE_ENABLED) return [...logsCache];
         try {
             const stored = localStorage.getItem(LOG_KEY);
             if (stored) return JSON.parse(stored);
@@ -764,7 +820,12 @@
 
     function clearLogs() {
         if (!confirm('Tüm log kayıtları kalıcı olarak silinecek. Emin misiniz?')) return;
-        localStorage.removeItem(LOG_KEY);
+        if (db) {
+            db.ref('/gantt/logs').remove().catch(e => console.warn(e));
+            logsCache = [];
+        } else {
+            localStorage.removeItem(LOG_KEY);
+        }
         renderLogList();
     }
 
@@ -1750,13 +1811,21 @@
 
     // ===== INITIALIZATION =====
     function init() {
-        if (!loadState()) {
-            state = getDefaultData();
-            saveState();
-        }
         initCurrentUser();
-        render();
         initResize();
+        initFirebase();
+        if (!FIREBASE_ENABLED) {
+            if (!loadState()) {
+                state = getDefaultData();
+                saveState();
+            }
+            render();
+        } else {
+            // Firebase aktif — listener render'ı yönetir
+            // localStorage'dan hızlı ilk yükleme
+            loadState();
+            render();
+        }
         if (!currentUser) {
             showUserModal(true);
         }
