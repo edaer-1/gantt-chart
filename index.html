@@ -1,0 +1,1768 @@
+<!DOCTYPE html>
+<html lang="tr-TR-u-fw-mon">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Turkcell Dijital Faturalama - PostBilling Redesign</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; font-size: 13px; color: #333; background: #f8f9fa; overflow: hidden; height: 100vh; display: flex; flex-direction: column; }
+
+        /* ===== TOOLBAR ===== */
+        .toolbar { background: #2c3e50; color: white; padding: 8px 16px; display: flex; align-items: center; gap: 8px; flex-shrink: 0; z-index: 100; }
+        .toolbar h1 { font-size: 16px; font-weight: 600; margin-right: 24px; }
+        .toolbar button { background: #3498db; color: white; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-size: 12px; display: flex; align-items: center; gap: 4px; }
+        .toolbar button:hover { background: #2980b9; }
+        .toolbar button.btn-green { background: #27ae60; }
+        .toolbar button.btn-green:hover { background: #219a52; }
+        .toolbar button.btn-orange { background: #e67e22; }
+        .toolbar button.btn-orange:hover { background: #d35400; }
+        .toolbar button.btn-red { background: #e74c3c; }
+        .toolbar button.btn-red:hover { background: #c0392b; }
+        .toolbar .spacer { flex: 1; }
+        .toolbar .info { font-size: 11px; opacity: 0.7; }
+
+        /* ===== MAIN LAYOUT ===== */
+        .main-container { display: flex; flex: 1; overflow: hidden; }
+        
+        /* ===== TASK PANEL (LEFT) ===== */
+        .task-panel { width: 520px; min-width: 300px; display: flex; flex-direction: column; border-right: none; background: white; z-index: 10; flex-shrink: 0; }
+        .task-header { display: grid; grid-template-columns: 24px 2fr 1.2fr 0.7fr 0.9fr 0.5fr 0.8fr; font-weight: 600; font-size: 11px; background: #ecf0f1; padding: 6px 4px; border-bottom: 2px solid #bdc3c7; text-transform: uppercase; color: #555; }
+        .task-header div { padding: 4px 4px; }
+        .task-body { flex: 1; overflow-y: auto; overflow-x: hidden; }
+        
+        /* ===== RESIZE HANDLE ===== */
+        .resize-handle { width: 5px; cursor: col-resize; background: #bdc3c7; flex-shrink: 0; z-index: 20; transition: background 0.2s; }
+        .resize-handle:hover, .resize-handle.active { background: #3498db; }
+        
+        .task-row { display: grid; grid-template-columns: 24px 2fr 1.2fr 0.7fr 0.9fr 0.5fr 0.8fr; padding: 0 4px; border-bottom: 1px solid #ecf0f1; cursor: pointer; align-items: center; height: 32px; }
+        .task-row:hover { background: #f0f7ff; }
+        .task-row.selected { background: #d6eaf8; }
+        .task-row div { padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+        .task-row .progress-cell { text-align: center; }
+        .task-row .effort-cell { text-align: center; }
+        .task-row .reorder-btns { display: flex; flex-direction: column; padding: 0 !important; gap: 0; opacity: 0; transition: opacity 0.15s; }
+        .task-row:hover .reorder-btns { opacity: 1; }
+        .reorder-btn { background: none; border: none; cursor: pointer; font-size: 9px; line-height: 1; padding: 0px 3px; color: #888; }
+        .reorder-btn:hover { color: #333; background: rgba(0,0,0,0.08); border-radius: 2px; }
+        
+        .category-row { display: flex; align-items: center; height: 32px; padding: 0 8px; font-weight: 700; font-size: 13px; cursor: pointer; border-bottom: 1px solid #ddd; gap: 6px; background: #ecf0f1; }
+        .category-row .cat-name { flex: 1; }
+        .category-row .cat-actions { display: flex; gap: 4px; opacity: 0; transition: opacity 0.2s; }
+        .category-row:hover .cat-actions { opacity: 1; }
+        .cat-btn { background: none; border: none; cursor: pointer; font-size: 14px; padding: 2px 4px; border-radius: 3px; color: #666; }
+        .cat-btn:hover { background: rgba(0,0,0,0.1); }
+        .task-type-dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: middle; flex-shrink: 0; }
+        .assignee-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+        .assignee-chip { padding: 5px 14px; border-radius: 20px; border: 2px solid #ddd; cursor: pointer; font-size: 12px; font-weight: 500; transition: all 0.15s; background: white; color: #555; user-select: none; }
+        .assignee-chip:hover { border-color: #3498db; color: #3498db; }
+        .assignee-chip.selected { background: #3498db; border-color: #3498db; color: white; }
+        .team-member-item { display: flex; justify-content: space-between; align-items: center; padding: 7px 8px; border-bottom: 1px solid #eee; font-size: 13px; }
+        .team-member-item:hover { background: #f8f8f8; }
+        .team-remove { background: none; border: none; color: #e74c3c; cursor: pointer; font-size: 16px; padding: 0 4px; }
+
+        .inline-progress-input { width: 42px; text-align: center; font-size: 11px; border: 1px solid #ddd; border-radius: 3px; padding: 2px 2px; background: white; }
+
+        /* ===== GANTT PANEL (RIGHT) ===== */
+        .gantt-panel { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+        .gantt-header { overflow: hidden; flex-shrink: 0; background: white; border-bottom: 2px solid #bdc3c7; }
+        .gantt-body { flex: 1; overflow: auto; }
+
+        .gantt-header-weeks { display: flex; height: 22px; }
+        .week-cell { text-align: center; font-size: 10px; font-weight: 600; color: #555; border-right: 1px solid #ddd; border-bottom: 1px solid #eee; line-height: 22px; background: #f7f8fa; flex-shrink: 0; }
+        
+        .gantt-header-days { display: flex; height: 20px; }
+        .day-header-cell { text-align: center; font-size: 9px; color: #777; border-right: 1px solid #f0f0f0; line-height: 20px; flex-shrink: 0; }
+        .day-header-cell.holiday { background: #e8e8e8; color: #aaa; }
+
+        .gantt-row { display: flex; height: 32px; border-bottom: 1px solid #f0f0f0; }
+        .gantt-row.category-gantt-row { border-bottom: 1px solid #ddd; background: #ecf0f1; }
+        .gantt-cell { flex-shrink: 0; border-right: 1px solid #f8f8f8; position: relative; }
+        .gantt-cell.holiday-bg { background: #f0f0f0; }
+        .gantt-cell.non-working-bar { background: #d0d0d0 !important; }
+        .gantt-cell.completed-bar { position: relative; }
+        .gantt-cell.incomplete-bar { position: relative; }
+
+        .today-line { position: absolute; top: 0; bottom: 0; width: 2px; background: #e74c3c; z-index: 5; pointer-events: none; }
+
+        /* ===== MODALS ===== */
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 1000; justify-content: center; align-items: center; }
+        .modal-overlay.active { display: flex; }
+        .modal { background: white; border-radius: 8px; padding: 24px; min-width: 400px; max-width: 550px; box-shadow: 0 8px 32px rgba(0,0,0,0.3); max-height: 80vh; overflow-y: auto; }
+        .modal h2 { font-size: 18px; margin-bottom: 16px; color: #2c3e50; }
+        .modal-field { margin-bottom: 12px; }
+        .modal-field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #555; }
+        .modal-field input, .modal-field select { width: 100%; padding: 8px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; }
+        .modal-field input:focus, .modal-field select:focus { border-color: #3498db; outline: none; box-shadow: 0 0 0 2px rgba(52,152,219,0.2); }
+        .modal-field input[type="color"] { height: 40px; padding: 4px; cursor: pointer; }
+        .modal-field input[type="range"] { padding: 0; }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+        .modal-actions button { padding: 8px 20px; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; }
+        .btn-primary { background: #3498db; color: white; }
+        .btn-primary:hover { background: #2980b9; }
+        .btn-secondary { background: #ecf0f1; color: #333; }
+        .btn-secondary:hover { background: #ddd; }
+        .btn-danger { background: #e74c3c; color: white; }
+        .btn-danger:hover { background: #c0392b; }
+
+        .holiday-list { max-height: 300px; overflow-y: auto; margin: 12px 0; }
+        .holiday-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; border-bottom: 1px solid #eee; }
+        .holiday-item:hover { background: #f0f0f0; }
+        .holiday-remove { background: none; border: none; color: #e74c3c; cursor: pointer; font-size: 16px; }
+
+        .color-presets { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+        .color-preset { width: 28px; height: 28px; border-radius: 4px; border: 2px solid transparent; cursor: pointer; }
+        .color-preset:hover { border-color: #333; }
+        .color-preset.selected { border-color: #333; box-shadow: 0 0 0 2px rgba(0,0,0,0.2); }
+
+        .row-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s; }
+        .task-row:hover .row-actions { opacity: 1; }
+        .row-action-btn { background: none; border: none; cursor: pointer; font-size: 12px; padding: 1px 3px; border-radius: 2px; color: #888; }
+        .row-action-btn:hover { background: rgba(0,0,0,0.08); color: #333; }
+        
+        .inline-progress { width: 45px; text-align: center; font-size: 11px; border: 1px solid #ddd; border-radius: 3px; padding: 1px 2px; }
+        
+        .gantt-tooltip { position: fixed; background: #2c3e50; color: white; padding: 8px 12px; border-radius: 4px; font-size: 11px; pointer-events: none; z-index: 500; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #bbb; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #999; }
+
+        /* ===== LOG & USER STYLES ===== */
+        .log-modal-inner { min-width: 860px; max-width: 95vw; }
+        .log-filters { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; flex-wrap: wrap; }
+        .log-filters input, .log-filters select { padding: 6px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 12px; }
+        .log-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .log-table th { background: #ecf0f1; padding: 8px 6px; text-align: left; border-bottom: 2px solid #bdc3c7; font-weight: 600; font-size: 11px; text-transform: uppercase; color: #555; position: sticky; top: 0; z-index: 1; }
+        .log-table td { padding: 6px 6px; border-bottom: 1px solid #f0f0f0; vertical-align: top; }
+        .log-table tr:hover td { background: #f8f9fa; }
+        .log-time { white-space: nowrap; color: #555; font-size: 11px; }
+        .log-user { font-weight: 600; color: #2c3e50; }
+        .log-old { color: #e74c3c; background: #fdf3f3; border-radius: 3px; padding: 2px 5px; font-size: 11px; }
+        .log-new { color: #27ae60; background: #f0faf3; border-radius: 3px; padding: 2px 5px; font-size: 11px; }
+        .log-action { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 3px; white-space: nowrap; display: inline-block; }
+        .log-action-task_edit { background: #ebf5fb; color: #2980b9; }
+        .log-action-task_create { background: #eafaf1; color: #27ae60; }
+        .log-action-task_delete { background: #fdf3f3; color: #e74c3c; }
+        .log-action-schedule_applied { background: #f0f4ff; color: #7E57C2; }
+        .log-action-category_create, .log-action-holiday_add { background: #eafaf1; color: #27ae60; }
+        .log-action-category_edit { background: #ebf5fb; color: #2980b9; }
+        .log-action-category_delete, .log-action-holiday_remove, .log-action-data_reset { background: #fdf3f3; color: #e74c3c; }
+        .log-action-data_import { background: #fff8e1; color: #f57c00; }
+        .user-badge { background: rgba(255,255,255,0.15) !important; border: 1px solid rgba(255,255,255,0.3) !important; }
+        .user-badge:hover { background: rgba(255,255,255,0.28) !important; }
+    </style>
+</head>
+<body>
+    <!-- TOOLBAR -->
+    <div class="toolbar">
+        <h1 style="display:flex;align-items:center;gap:10px">
+            <span style="display:flex;flex-direction:column;line-height:1.35">
+                <span>Dijital Faturalama</span>
+                <span>PostBilling Redesign</span>
+            </span>
+        </h1>
+        <button class="btn-green" onclick="showCategoryModal()">Yeni Kategori</button>
+        <button onclick="showTaskModal()">Yeni Görev</button>
+        <button class="btn-orange" onclick="showHolidayModal()">Tatiller</button>
+        <button style="background:#7E57C2" onclick="showTeamModal()">Ekip</button>
+        <button style="background:#16a085" onclick="applyAllSchedulingRules()" title="Kategori kurallarını çalıştır">Planla</button>
+        <div class="spacer"></div>
+        <div id="projectStats" style="display:flex;gap:16px;align-items:center;font-size:11px;opacity:0.9"></div>
+        <span class="info" id="todayInfo"></span>
+        <button class="btn-secondary" style="color:#333" onclick="exportData()">Dışa Aktar</button>
+        <button class="btn-secondary" style="color:#333" onclick="document.getElementById('importInput').click()">İçe Aktar</button>
+        <button class="btn-secondary" style="color:#c0392b" onclick="resetData()" title="Veriyi sıfırla">Sıfırla</button>
+        <button class="user-badge" id="currentUserBtn" onclick="showUserModal()" title="Aktif kullanıcıyı değiştir">👤 <span id="currentUserName">Kullanıcı Seç</span></button>
+        <button id="logBtn" style="background:#8e44ad;display:none" onclick="showLogModal()">📋 Log</button>
+        <input type="file" id="importInput" accept=".json" style="display:none" onchange="importData(event)">
+    </div>
+
+    <!-- MAIN -->
+    <div class="main-container">
+        <div class="task-panel" id="taskPanel">
+            <div class="task-header">
+                <div></div>
+                <div>Görev</div>
+                <div>Atanan</div>
+                <div>İlerleme</div>
+                <div>Başlangıç</div>
+                <div>Efor</div>
+                <div>Bitiş</div>
+            </div>
+            <div class="task-body" id="taskBody"></div>
+        </div>
+        <div class="resize-handle" id="resizeHandle"></div>
+        <div class="gantt-panel">
+            <div class="gantt-header" id="ganttHeader"></div>
+            <div class="gantt-body" id="ganttBody"></div>
+        </div>
+    </div>
+
+    <!-- TASK MODAL -->
+    <div class="modal-overlay" id="taskModal">
+        <div class="modal">
+            <h2 id="taskModalTitle">Görev Ekle</h2>
+            <div class="modal-field">
+                <label>Kategori</label>
+                <select id="taskCategory"></select>
+            </div>
+            <div class="modal-field">
+                <label>Görev Adı</label>
+                <input type="text" id="taskName" placeholder="Ör: Fatura Split İşlemi">
+            </div>
+            <div class="modal-field">
+                <label>Görev Tipi</label>
+                <div style="display:flex;align-items:center;gap:8px">
+                    <select id="taskType" onchange="updateTaskTypePreview()" style="flex:1">
+                        <option value="Kurulum">Kurulum</option>
+                        <option value="Mimari Yapı">Mimari Yapı</option>
+                        <option value="Analiz">Analiz</option>
+                        <option value="Development">Development</option>
+                        <option value="Test">Test</option>
+                    </select>
+                    <div id="taskTypePreview" style="width:24px;height:24px;border-radius:4px;border:1px solid #ccc;flex-shrink:0"></div>
+                </div>
+            </div>
+            <div class="modal-field">
+                <label>Atanan Kişi(ler)</label>
+                <div class="assignee-chips" id="taskAssigneeChips"></div>
+            </div>
+            <div class="modal-field">
+                <label>İlerleme (%)</label>
+                <input type="number" id="taskProgress" min="0" max="100" step="1" value="0" placeholder="0-100">
+            </div>
+            <div class="modal-field">
+                <label>Başlangıç Tarihi</label>
+                <input type="date" id="taskStart" lang="en-GB">
+            </div>
+            <div class="modal-field">
+                <label>Efor (iş günü)</label>
+                <input type="number" id="taskEffort" min="1" value="5">
+            </div>
+            <div class="modal-field">
+                <label>Bitiş Tarihi (otomatik hesaplanır veya manuel girin)</label>
+                <input type="date" id="taskEnd" lang="en-GB">
+            </div>
+            <input type="hidden" id="taskEditId">
+            <input type="hidden" id="taskEditCatId">
+            <div class="modal-actions">
+                <button class="btn-danger" id="taskDeleteBtn" style="margin-right:auto;display:none" onclick="deleteTaskConfirm()">Sil</button>
+                <button class="btn-secondary" onclick="closeModal('taskModal')">İptal</button>
+                <button class="btn-primary" onclick="saveTask()">Kaydet</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CATEGORY MODAL -->
+    <div class="modal-overlay" id="categoryModal">
+        <div class="modal">
+            <h2 id="catModalTitle">Kategori Ekle</h2>
+            <div class="modal-field">
+                <label>Kategori Adı</label>
+                <input type="text" id="catName" placeholder="Ör: Billing Core Jarlar">
+            </div>
+
+            <input type="hidden" id="catEditId">
+            <div class="modal-actions">
+                <button class="btn-danger" id="catDeleteBtn" style="margin-right:auto;display:none" onclick="deleteCategoryConfirm()">Sil</button>
+                <button class="btn-secondary" onclick="closeModal('categoryModal')">İptal</button>
+                <button class="btn-primary" onclick="saveCategory()">Kaydet</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TEAM MODAL -->
+    <div class="modal-overlay" id="teamModal">
+        <div class="modal">
+            <h2>Ekip Üyeleri</h2>
+            <div class="holiday-list" id="teamMemberList"></div>
+            <div class="modal-field" style="display:flex;gap:8px;align-items:flex-end;margin-top:12px">
+                <div style="flex:1">
+                    <label>Yeni Üye</label>
+                    <input type="text" id="newMemberName" placeholder="Ad Soyad" onkeydown="if(event.key==='Enter')addTeamMember()">
+                </div>
+                <button class="btn-primary" style="height:35px" onclick="addTeamMember()">Ekle</button>
+            </div>
+            <div class="modal-actions">
+                <button class="btn-secondary" onclick="closeModal('teamModal')">Kapat</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- HOLIDAY MODAL -->
+    <div class="modal-overlay" id="holidayModal">
+        <div class="modal">
+            <h2>Tatil Günleri</h2>
+            <div class="modal-field" style="display:flex;gap:8px;align-items:flex-end;">
+                <div style="flex:1">
+                    <label>Tarih</label>
+                    <input type="date" id="holidayDate" lang="en-GB">
+                </div>
+                <div style="flex:1">
+                    <label>Açıklama</label>
+                    <input type="text" id="holidayDesc" placeholder="Ör: Ramazan Bayramı">
+                </div>
+                <button class="btn-primary" style="height:35px" onclick="addHoliday()">Ekle</button>
+            </div>
+            <div class="holiday-list" id="holidayList"></div>
+            <div class="modal-actions">
+                <button class="btn-secondary" onclick="closeModal('holidayModal')">Kapat</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- LOG MODAL -->
+    <div class="modal-overlay" id="logModal">
+        <div class="modal log-modal-inner" style="width:960px">
+            <h2>📋 İşlem Geçmişi (Log)</h2>
+            <div class="log-filters">
+                <input type="text" id="logFilterUser" placeholder="Kullanıcı filtrele..." oninput="renderLogList()" style="width:160px">
+                <select id="logFilterAction" onchange="renderLogList()">
+                    <option value="">Tüm İşlemler</option>
+                    <option value="task_edit">Görev Güncellendi</option>
+                    <option value="task_create">Görev Oluşturuldu</option>
+                    <option value="task_delete">Görev Silindi</option>
+                    <option value="category_create">Kategori Oluşturuldu</option>
+                    <option value="category_edit">Kategori Güncellendi</option>
+                    <option value="category_delete">Kategori Silindi</option>
+                    <option value="schedule_applied">Planlama Uygulandı</option>
+                    <option value="data_import">Veri İçe Aktarıldı</option>
+                    <option value="data_reset">Veri Sıfırlandı</option>
+                    <option value="holiday_add">Tatil Eklendi</option>
+                    <option value="holiday_remove">Tatil Silindi</option>
+                </select>
+                <div style="flex:1"></div>
+                <span id="logCount" style="font-size:11px;color:#888;margin-right:4px"></span>
+                <button class="btn-secondary" style="color:#333;font-size:12px" onclick="exportLogs()">⬇ Dışa Aktar (TSV)</button>
+                <button class="btn-danger" style="font-size:12px" onclick="clearLogs()">🗑 Temizle</button>
+            </div>
+            <div style="max-height:500px;overflow-y:auto;border:1px solid #eee;border-radius:4px">
+                <table class="log-table">
+                    <thead>
+                        <tr>
+                            <th style="width:150px">Tarih / Saat</th>
+                            <th style="width:90px">Kullanıcı</th>
+                            <th style="width:155px">İşlem</th>
+                            <th style="width:155px">Görev / Kategori</th>
+                            <th style="width:120px">Alan</th>
+                            <th style="width:130px">Eski Değer</th>
+                            <th style="width:130px">Yeni Değer</th>
+                        </tr>
+                    </thead>
+                    <tbody id="logTableBody">
+                        <tr><td colspan="7" style="text-align:center;padding:20px;color:#999">Henüz log kaydı yok</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="modal-actions">
+                <button class="btn-secondary" onclick="closeModal('logModal')">Kapat</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- USER MODAL -->
+    <div class="modal-overlay" id="userModal">
+        <div class="modal" style="min-width:360px;max-width:420px">
+            <h2>👤 Kullanıcı Kimliği</h2>
+            <p id="userModalDesc" style="font-size:12px;color:#666;margin-bottom:16px">Tüm log kayıtlarında bu isim görünecektir. Log takibinin doğru çalışması için lütfen gerçek adınızı girin.</p>
+            <div class="modal-field">
+                <label>Adınız Soyadınız</label>
+                <input type="text" id="userNameInput" placeholder="Ör: Eda Yılmaz" onkeydown="if(event.key==='Enter')saveUser()">
+            </div>
+            <div class="modal-actions">
+                <button class="btn-secondary" id="userModalCancelBtn" onclick="closeModal('userModal')">İptal</button>
+                <button class="btn-primary" onclick="saveUser()">Kaydet</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOOLTIP -->
+    <div class="gantt-tooltip" id="tooltip" style="display:none;"></div>
+
+    <script>
+    // ===== CONSTANTS =====
+    const DAY_WIDTH = 28;
+    const ROW_HEIGHT = 32;
+    const STORAGE_KEY = 'gantt-chart-data-v2';
+    
+    const TASK_TYPES = ['Kurulum', 'Mimari Yapı', 'Analiz', 'Development', 'Test'];
+    const TASK_TYPE_COLORS = {
+        'Kurulum':     '#9C27B0',
+        'Mimari Yapı': '#1976D2',
+        'Analiz':      '#F9A825',
+        'Development': '#388E3C',
+        'Test':        '#E91E63'
+    };
+
+    // ===== STATE =====
+    let state = { categories: [], holidays: [], teamMembers: ['Eda', 'Uğur', 'Cem', 'Bora'] };
+    let selectedTaskId = null;
+
+    // ===== DEFAULT DATA =====
+    function getDefaultData() {
+        return {
+            categories: [
+                {
+                    id: 'c1', name: 'Ana Mimari Yapı', collapsed: false,
+                    tasks: [
+                        { id: 't1', name: 'Analiz', assignee: 'Eda - Uğur - Bora', progress: 100, start: '2026-02-09', effort: 4, end: '2026-02-12', isSubtask: false, taskType: 'Analiz' }
+                    ]
+                },
+                {
+                    id: 'c2', name: 'Billing Core Jarlar', collapsed: false,
+                    tasks: [
+                        { id: 't2', name: 'Mimari Yapı', assignee: 'Eda - Uğur - Bora', progress: 100, start: '2026-02-13', effort: 10, end: '2026-02-26', isSubtask: false, taskType: 'Mimari Yapı' },
+                        { id: 't3', name: 'Analiz', assignee: 'Eda', progress: 100, start: '2026-02-24', effort: 3, end: '2026-02-26', isSubtask: false, taskType: 'Analiz' },
+                        { id: 't4', name: 'Development', assignee: 'Uğur', progress: 100, start: '2026-02-27', effort: 30, end: '2026-04-13', isSubtask: false, taskType: 'Development' },
+                        { id: 't5', name: 'Fatura ve decay datalarının tek b.', assignee: 'Uğur', progress: 100, start: '2026-02-27', effort: 10, end: '2026-03-12', isSubtask: true, taskType: 'Development' },
+                        { id: 't6', name: 'Faturaların tiplerine göre ayrışt.', assignee: 'Uğur', progress: 100, start: '2026-03-13', effort: 10, end: '2026-03-30', isSubtask: true, taskType: 'Development' },
+                        { id: 't7', name: 'Fatura segmentasyonu (BAS_PL)', assignee: 'Uğur', progress: 100, start: '2026-03-31', effort: 10, end: '2026-04-13', isSubtask: true, taskType: 'Development' },
+                        { id: 't8', name: 'Development Destek', assignee: 'Bora', progress: 100, start: '2026-04-09', effort: 3, end: '2026-04-13', isSubtask: false, taskType: 'Development' },
+                        { id: 't9', name: 'Test', assignee: 'Eda', progress: 0, start: '2026-04-14', effort: 15, end: '2026-05-07', isSubtask: false, taskType: 'Test' }
+                    ]
+                },
+                {
+                    id: 'c3', name: 'PostBillingProcesses.jar', collapsed: false,
+                    tasks: [
+                        { id: 't10', name: 'Mimari Yapı', assignee: 'Eda - Uğur - Bora', progress: 100, start: '2026-02-27', effort: 10, end: '2026-03-12', isSubtask: false, taskType: 'Mimari Yapı' },
+                        { id: 't11', name: 'Analiz', assignee: 'Eda', progress: 100, start: '2026-03-10', effort: 3, end: '2026-03-12', isSubtask: false, taskType: 'Analiz' },
+                        { id: 't12', name: 'Development', assignee: 'Uğur', progress: 36, start: '2026-03-13', effort: 46, end: '2026-05-14', isSubtask: false, taskType: 'Development' },
+                        { id: 't13', name: 'DB & File Kontrol expression', assignee: 'Uğur', progress: 100, start: '2026-03-13', effort: 10, end: '2026-03-30', isSubtask: true, taskType: 'Development' },
+                        { id: 't14', name: 'Sort - Erca No Filasından Etkileşim', assignee: 'Uğur', progress: 50, start: '2026-03-31', effort: 10, end: '2026-04-13', isSubtask: true, taskType: 'Development' },
+                        { id: 't15', name: 'Rakam von compta (printing)', assignee: 'Uğur', progress: 0, start: '2026-04-14', effort: 10, end: '2026-04-29', isSubtask: true, taskType: 'Development' },
+                        { id: 't16', name: 'Export/splitter/List', assignee: 'Uğur', progress: 0, start: '2026-04-30', effort: 10, end: '2026-05-14', isSubtask: true, taskType: 'Development' },
+                        { id: 't17', name: 'Development Destek', assignee: 'Bora', progress: 0, start: '2026-04-30', effort: 10, end: '2026-05-14', isSubtask: false, taskType: 'Development' },
+                        { id: 't18', name: 'Test', assignee: 'Eda', progress: 0, start: '2026-05-14', effort: 15, end: '2026-06-12', isSubtask: false, taskType: 'Test' }
+                    ]
+                },
+                {
+                    id: 'c4', name: 'PostPDFProcesses.jar', collapsed: false,
+                    tasks: [
+                        { id: 't19', name: 'Mimari Yapı', assignee: 'Eda - Uğur - Bora', progress: 0, start: '2026-05-15', effort: 10, end: '2026-06-05', isSubtask: false, taskType: 'Mimari Yapı' },
+                        { id: 't20', name: 'Analiz', assignee: 'Eda', progress: 0, start: '2026-06-01', effort: 5, end: '2026-06-05', isSubtask: false, taskType: 'Analiz' },
+                        { id: 't21', name: 'Development', assignee: 'Uğur', progress: 0, start: '2026-06-05', effort: 30, end: '2026-07-23', isSubtask: false, taskType: 'Development' },
+                        { id: 't22', name: 'PDF Split', assignee: 'Uğur', progress: 0, start: '2026-06-05', effort: 5, end: '2026-06-11', isSubtask: true, taskType: 'Development' },
+                        { id: 't23', name: 'PDF Sign', assignee: 'Uğur', progress: 0, start: '2026-06-12', effort: 5, end: '2026-06-18', isSubtask: true, taskType: 'Development' },
+                        { id: 't24', name: 'URL Attach', assignee: 'Uğur', progress: 0, start: '2026-06-19', effort: 5, end: '2026-06-25', isSubtask: true, taskType: 'Development' },
+                        { id: 't25', name: 'Blind Txt Splitter', assignee: 'Uğur', progress: 0, start: '2026-06-25', effort: 5, end: '2026-07-02', isSubtask: true, taskType: 'Development' },
+                        { id: 't26', name: 'Archive Load', assignee: 'Uğur', progress: 0, start: '2026-07-03', effort: 5, end: '2026-07-09', isSubtask: true, taskType: 'Development' },
+                        { id: 't27', name: 'PDF Merge', assignee: 'Uğur', progress: 0, start: '2026-07-10', effort: 5, end: '2026-07-23', isSubtask: true, taskType: 'Development' },
+                        { id: 't28', name: 'Development Destek', assignee: 'Bora', progress: 0, start: '2026-07-17', effort: 5, end: '2026-07-23', isSubtask: false, taskType: 'Development' },
+                        { id: 't29', name: 'Test', assignee: 'Eda', progress: 0, start: '2026-07-24', effort: 20, end: '2026-08-25', isSubtask: false, taskType: 'Test' }
+                    ]
+                },
+                {
+                    id: 'c5', name: 'DigitalBillingApplication.jar', collapsed: false,
+                    tasks: [
+                        { id: 't30', name: 'Mimari Yapı', assignee: 'Eda - Uğur - Bora', progress: 10, start: '2026-06-08', effort: 3, end: '2026-06-12', isSubtask: false, taskType: 'Mimari Yapı' },
+                        { id: 't31', name: 'Analiz', assignee: 'Eda', progress: 0, start: '2026-06-19', effort: 5, end: '2026-06-25', isSubtask: false, taskType: 'Analiz' },
+                        { id: 't32', name: 'Development', assignee: 'Uğur', progress: 0, start: '2026-06-23', effort: 19, end: '2026-07-17', isSubtask: false, taskType: 'Development' },
+                        { id: 't33', name: 'GD Future - Preprocessor', assignee: 'Uğur', progress: 0, start: '2026-06-24', effort: 5, end: '2026-06-30', isSubtask: true, taskType: 'Development' },
+                        { id: 't34', name: 'GD Future - DB Oluştur', assignee: 'Uğur', progress: 0, start: '2026-06-30', effort: 10, end: '2026-07-13', isSubtask: true, taskType: 'Development' },
+                        { id: 't35', name: 'Development Destek', assignee: 'Bora', progress: 0, start: '2026-08-07', effort: 5, end: '2026-08-13', isSubtask: false, taskType: 'Development' },
+                        { id: 't36', name: 'Test', assignee: 'Eda', progress: 0, start: '2026-08-21', effort: 10, end: '2026-09-10', isSubtask: false, taskType: 'Test' }
+                    ]
+                },
+                {
+                    id: 'c6', name: 'EngageOne Delivery', collapsed: false,
+                    tasks: [
+                        { id: 't37', name: 'Mimari Yapı', assignee: 'Eda - Uğur - Bora', progress: 0, start: '2026-09-01', effort: 5, end: '2026-09-05', isSubtask: false, taskType: 'Mimari Yapı' },
+                        { id: 't38', name: 'Analiz', assignee: 'Eda', progress: 0, start: '2026-09-08', effort: 5, end: '2026-09-12', isSubtask: false, taskType: 'Analiz' },
+                        { id: 't39', name: 'Development', assignee: 'Uğur', progress: 0, start: '2026-09-15', effort: 15, end: '2026-10-03', isSubtask: false, taskType: 'Development' },
+                        { id: 't40', name: 'Development Destek', assignee: 'Bora', progress: 0, start: '2026-10-01', effort: 5, end: '2026-10-07', isSubtask: false, taskType: 'Development' },
+                        { id: 't41', name: 'Test', assignee: 'Eda', progress: 0, start: '2026-10-08', effort: 15, end: '2026-10-28', isSubtask: false, taskType: 'Test' }
+                    ]
+                }
+            ],
+            holidays: [
+                { date: '2026-03-29', desc: 'Ramazan Bayramı 1. Gün' },
+                { date: '2026-03-30', desc: 'Ramazan Bayramı 2. Gün' },
+                { date: '2026-03-31', desc: 'Ramazan Bayramı 3. Gün' },
+                { date: '2026-04-23', desc: 'Ulusal Egemenlik ve Çocuk Bayramı' },
+                { date: '2026-05-01', desc: 'Emek ve Dayanışma Günü' },
+                { date: '2026-05-19', desc: 'Atatürk\'ü Anma, Gençlik ve Spor Bayramı' },
+                { date: '2026-06-04', desc: 'Kurban Bayramı Arife' },
+                { date: '2026-06-05', desc: 'Kurban Bayramı 1. Gün' },
+                { date: '2026-06-06', desc: 'Kurban Bayramı 2. Gün' },
+                { date: '2026-06-07', desc: 'Kurban Bayramı 3. Gün' },
+                { date: '2026-06-08', desc: 'Kurban Bayramı 4. Gün' },
+                { date: '2026-07-15', desc: 'Demokrasi ve Millî Birlik Günü' },
+                { date: '2026-08-30', desc: 'Zafer Bayramı' },
+                { date: '2026-10-28', desc: 'Cumhuriyet Bayramı Arife' },
+                { date: '2026-10-29', desc: 'Cumhuriyet Bayramı' }
+            ]
+        };
+    }
+
+    // ===== DATE UTILITIES =====
+    function parseDate(str) {
+        if (!str) return null;
+        const parts = str.split('-');
+        return new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+    }
+
+    function formatISO(d) {
+        if (!d) return '';
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${dd}`;
+    }
+
+    function formatDisplay(str) {
+        if (!str) return '-';
+        const d = parseDate(str);
+        const months = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
+        return `${d.getDate()}-${months[d.getMonth()]}`;
+    }
+
+    function formatWeek(d) {
+        const months = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
+        return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+    }
+
+    function isWeekend(d) {
+        const day = d.getDay();
+        return day === 0 || day === 6;
+    }
+
+    function isWorkday(d) {
+        return !isWeekend(d);
+    }
+
+    function isHoliday(d) {
+        const iso = formatISO(d);
+        return state.holidays.some(h => h.date === iso);
+    }
+
+    function isNonWorking(d) {
+        return isWeekend(d) || isHoliday(d);
+    }
+
+    function getHolidayDesc(d) {
+        const iso = formatISO(d);
+        const h = state.holidays.find(h => h.date === iso);
+        return h ? h.desc : '';
+    }
+
+    function daysBetween(a, b) {
+        const msPerDay = 86400000;
+        return Math.round((b - a) / msPerDay);
+    }
+
+    function addDays(d, n) {
+        const r = new Date(d);
+        r.setDate(r.getDate() + n);
+        return r;
+    }
+
+    function nextWorkingDay(dateStr) {
+        if (!dateStr) return '';
+        let d = addDays(parseDate(dateStr), 1);
+        while (isNonWorking(d)) d = addDays(d, 1);
+        return formatISO(d);
+    }
+
+    function calcEndDate(startStr, effort) {
+        if (!startStr || !effort) return '';
+        let d = parseDate(startStr);
+        let count = 0;
+        while (count < effort) {
+            if (!isNonWorking(d)) count++;
+            if (count < effort) d = addDays(d, 1);
+        }
+        return formatISO(d);
+    }
+
+    // ===== COLOR UTILITIES =====
+    function getLightColor(hex) {
+        const r = parseInt(hex.slice(1, 3), 16);
+        const g = parseInt(hex.slice(3, 5), 16);
+        const b = parseInt(hex.slice(5, 7), 16);
+        const factor = 0.65;
+        const lr = Math.round(r + (255 - r) * factor);
+        const lg = Math.round(g + (255 - g) * factor);
+        const lb = Math.round(b + (255 - b) * factor);
+        return `rgb(${lr},${lg},${lb})`;
+    }
+
+    function getTaskTypeColor(task) {
+        if (task && task.taskType && TASK_TYPE_COLORS[task.taskType]) {
+            return TASK_TYPE_COLORS[task.taskType];
+        }
+        const name = (task && task.name || '').toLowerCase();
+        if (name.includes('mimari')) return TASK_TYPE_COLORS['Mimari Yapı'];
+        if (name.includes('analiz')) return TASK_TYPE_COLORS['Analiz'];
+        if (name.includes('test')) return TASK_TYPE_COLORS['Test'];
+        if (name.includes('kurulum')) return TASK_TYPE_COLORS['Kurulum'];
+        return TASK_TYPE_COLORS['Development'];
+    }
+
+    // ===== PERSISTENCE =====
+    function saveState() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e) {}
+    }
+
+    function loadState() {
+        try {
+            const stored = localStorage.getItem(STORAGE_KEY);
+            if (stored) {
+                const parsed = JSON.parse(stored);
+                if (parsed.categories && parsed.holidays) {
+                    // Ensure teamMembers exists
+                    if (!parsed.teamMembers || !Array.isArray(parsed.teamMembers)) {
+                        parsed.teamMembers = ['Eda', 'Uğur', 'Cem', 'Bora'];
+                    }
+                    parsed.categories.forEach(cat => {
+                        if (cat.tasks) {
+                            cat.tasks.forEach(task => {
+                                // Migrate taskType
+                                if (!task.taskType) {
+                                    const n = (task.name || '').toLowerCase();
+                                    if (n.includes('mimari')) task.taskType = 'Mimari Yapı';
+                                    else if (n.includes('analiz')) task.taskType = 'Analiz';
+                                    else if (n.includes('test')) task.taskType = 'Test';
+                                    else if (n.includes('kurulum')) task.taskType = 'Kurulum';
+                                    else task.taskType = 'Development';
+                                }
+                                // Migrate assignee string -> assignees array
+                                if (!task.assignees) {
+                                    const str = task.assignee || '';
+                                    task.assignees = str ? str.split(' - ').map(s => s.trim()).filter(Boolean) : [];
+                                }
+                            });
+                        }
+                    });
+                    state = parsed;
+                    return true;
+                }
+            }
+        } catch(e) {}
+        return false;
+    }
+
+    function exportData() {
+        const json = JSON.stringify(state, null, 2);
+        const blob = new Blob([json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const now = new Date();
+        const timestamp = formatISO(now) + '_' + String(now.getHours()).padStart(2,'0') + '-' + String(now.getMinutes()).padStart(2,'0') + '-' + String(now.getSeconds()).padStart(2,'0');
+        a.download = `gantt-backup-${timestamp}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    function importData(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const data = JSON.parse(e.target.result);
+                if (data.categories && data.holidays) {
+                    state = data;
+                    saveState();
+                    addLog('data_import', '', '', []);
+                    render();
+                } else {
+                    alert('Geçersiz dosya formatı!');
+                }
+            } catch(err) {
+                alert('Dosya okunamadı: ' + err.message);
+            }
+        };
+        reader.readAsText(file);
+        event.target.value = '';
+    }
+
+    function resetData() {
+        if (!confirm('Tüm veriler silinecek ve varsayılan veriler yüklenecek. Emin misiniz?')) return;
+        localStorage.removeItem(STORAGE_KEY);
+        state = getDefaultData();
+        saveState();
+        addLog('data_reset', '', '', []);
+        render();
+    }
+
+    // ===== ID GENERATION =====
+    let idCounter = Date.now();
+    function newId(prefix) { return prefix + '_' + (idCounter++); }
+
+    // ===== LOG SYSTEM =====
+    const LOG_KEY = 'gantt-chart-logs-v1';
+    const USER_KEY = 'gantt-current-user';
+    let currentUser = '';
+
+    const ACTION_LABELS = {
+        'task_create':      'Görev Oluşturuldu',
+        'task_edit':        'Görev Güncellendi',
+        'task_delete':      'Görev Silindi',
+        'category_create':  'Kategori Oluşturuldu',
+        'category_edit':    'Kategori Güncellendi',
+        'category_delete':  'Kategori Silindi',
+        'schedule_applied': 'Planlama Uygulandı',
+        'data_import':      'Veri İçe Aktarıldı',
+        'data_reset':       'Veri Sıfırlandı',
+        'holiday_add':      'Tatil Eklendi',
+        'holiday_remove':   'Tatil Silindi'
+    };
+
+    const FIELD_LABELS = {
+        'name':     'Görev Adı',
+        'assignees':'Atanan Kişi(ler)',
+        'progress': 'İlerleme (%)',
+        'start':    'Başlangıç',
+        'effort':   'Efor (iş günü)',
+        'end':      'Bitiş',
+        'taskType': 'Görev Tipi',
+        'category': 'Kategori',
+        'catName':  'Kategori Adı'
+    };
+
+    let userModalRequired = false;
+
+    function initCurrentUser() {
+        currentUser = localStorage.getItem(USER_KEY) || '';
+        updateUserBadge();
+    }
+
+    function updateUserBadge() {
+        const el = document.getElementById('currentUserName');
+        if (el) el.textContent = currentUser || 'Kullanıcı Seç';
+        const logBtn = document.getElementById('logBtn');
+        if (logBtn) logBtn.style.display = (currentUser.toLowerCase() === 'edaer') ? '' : 'none';
+    }
+
+    function getCurrentUser() { return currentUser || 'Anonim'; }
+
+    function addLog(action, taskName, catName, changes) {
+        const logs = getLogs();
+        logs.push({
+            id: newId('log'),
+            timestamp: new Date().toISOString(),
+            user: getCurrentUser(),
+            action,
+            taskName: taskName || '',
+            catName: catName || '',
+            changes: changes || []
+        });
+        try { localStorage.setItem(LOG_KEY, JSON.stringify(logs)); } catch(e) {}
+    }
+
+    function getLogs() {
+        try {
+            const stored = localStorage.getItem(LOG_KEY);
+            if (stored) return JSON.parse(stored);
+        } catch(e) {}
+        return [];
+    }
+
+    function clearLogs() {
+        if (!confirm('Tüm log kayıtları kalıcı olarak silinecek. Emin misiniz?')) return;
+        localStorage.removeItem(LOG_KEY);
+        renderLogList();
+    }
+
+    function exportLogs() {
+        const logs = getLogs();
+        if (logs.length === 0) { alert('Dışa aktarılacak log kaydı yok.'); return; }
+        const header = 'Tarih/Saat\tKullanıcı\tİşlem\tGörev/Kategori\tAlan\tEski Değer\tYeni Değer';
+        const rows = [];
+        logs.forEach(log => {
+            if (log.changes && log.changes.length > 0) {
+                log.changes.forEach(c => {
+                    rows.push([
+                        formatLogTime(log.timestamp),
+                        log.user,
+                        ACTION_LABELS[log.action] || log.action,
+                        log.taskName || log.catName || '',
+                        FIELD_LABELS[c.field] || c.field,
+                        c.oldValue !== undefined ? c.oldValue : '',
+                        c.newValue !== undefined ? c.newValue : ''
+                    ].join('\t'));
+                });
+            } else {
+                rows.push([
+                    formatLogTime(log.timestamp),
+                    log.user,
+                    ACTION_LABELS[log.action] || log.action,
+                    log.taskName || log.catName || '',
+                    '', '', ''
+                ].join('\t'));
+            }
+        });
+        const tsv = header + '\n' + rows.join('\n');
+        const blob = new Blob(['\uFEFF' + tsv], { type: 'text/tab-separated-values;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'gantt-log-' + formatISO(new Date()) + '.tsv';
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    function formatLogTime(iso) {
+        const d = new Date(iso);
+        const pad = n => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function renderLogList() {
+        const filterUser = (document.getElementById('logFilterUser').value || '').toLowerCase();
+        const filterAction = document.getElementById('logFilterAction').value || '';
+        const logs = getLogs().reverse();
+        const filtered = logs.filter(log => {
+            if (filterUser && !(log.user || '').toLowerCase().includes(filterUser)) return false;
+            if (filterAction && log.action !== filterAction) return false;
+            return true;
+        });
+        const countEl = document.getElementById('logCount');
+        if (countEl) countEl.textContent = filtered.length + ' kayıt';
+        const body = document.getElementById('logTableBody');
+        if (!body) return;
+        if (filtered.length === 0) {
+            body.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:20px;color:#999">Kayıt bulunamadı</td></tr>';
+            return;
+        }
+        let html = '';
+        filtered.forEach(log => {
+            const timeCell = `<td class="log-time">${escapeHtml(formatLogTime(log.timestamp))}</td>`;
+            const userCell = `<td class="log-user">${escapeHtml(log.user || 'Anonim')}</td>`;
+            const actionCell = `<td><span class="log-action log-action-${log.action}">${escapeHtml(ACTION_LABELS[log.action] || log.action)}</span></td>`;
+            const nameCell = `<td>${escapeHtml(log.taskName || log.catName || '')}</td>`;
+            if (log.changes && log.changes.length > 0) {
+                log.changes.forEach((c, i) => {
+                    if (i === 0) {
+                        html += `<tr style="border-top:2px solid #e8ecf0">
+                            ${timeCell}${userCell}${actionCell}${nameCell}
+                            <td>${escapeHtml(FIELD_LABELS[c.field] || c.field)}</td>
+                            <td><span class="log-old">${escapeHtml(String(c.oldValue ?? ''))}</span></td>
+                            <td><span class="log-new">${escapeHtml(String(c.newValue ?? ''))}</span></td>
+                        </tr>`;
+                    } else {
+                        html += `<tr>
+                            <td></td><td></td><td></td><td></td>
+                            <td>${escapeHtml(FIELD_LABELS[c.field] || c.field)}</td>
+                            <td><span class="log-old">${escapeHtml(String(c.oldValue ?? ''))}</span></td>
+                            <td><span class="log-new">${escapeHtml(String(c.newValue ?? ''))}</span></td>
+                        </tr>`;
+                    }
+                });
+            } else {
+                html += `<tr style="border-top:2px solid #e8ecf0">
+                    ${timeCell}${userCell}${actionCell}${nameCell}
+                    <td colspan="3" style="color:#bbb;font-style:italic">—</td>
+                </tr>`;
+            }
+        });
+        body.innerHTML = html;
+    }
+
+    function showLogModal() {
+        renderLogList();
+        openModal('logModal');
+    }
+
+    function showUserModal(required) {
+        userModalRequired = !!required;
+        const cancelBtn = document.getElementById('userModalCancelBtn');
+        const desc = document.getElementById('userModalDesc');
+        if (userModalRequired) {
+            if (cancelBtn) cancelBtn.style.display = 'none';
+            if (desc) desc.innerHTML = 'Devam edebilmek için adınızı girmeniz zorunludur. Tüm log kayıtlarında bu isim görünecektir.';
+        } else {
+            if (cancelBtn) cancelBtn.style.display = '';
+            if (desc) desc.innerHTML = 'Tüm log kayıtlarında bu isim görünecektir. Log takibinin doğru çalışması için lütfen gerçek adınızı girin.';
+        }
+        document.getElementById('userNameInput').value = currentUser;
+        openModal('userModal');
+        setTimeout(() => document.getElementById('userNameInput').focus(), 100);
+    }
+
+    function saveUser() {
+        const name = document.getElementById('userNameInput').value.trim();
+        if (!name) {
+            document.getElementById('userNameInput').style.borderColor = '#e74c3c';
+            document.getElementById('userNameInput').placeholder = 'Bu alan zorunludur!';
+            document.getElementById('userNameInput').focus();
+            return;
+        }
+        document.getElementById('userNameInput').style.borderColor = '';
+        currentUser = name;
+        localStorage.setItem(USER_KEY, name);
+        updateUserBadge();
+        userModalRequired = false;
+        closeModal('userModal');
+    }
+
+    // Compares old task fields with new values and returns change entries
+    function buildTaskChanges(oldTask, newName, newAssignees, newProgress, newStart, newEffort, newEnd, newTaskType, oldCatId, newCatId) {
+        const changes = [];
+        if (oldTask.name !== newName)
+            changes.push({ field: 'name', oldValue: oldTask.name, newValue: newName });
+        const oldAssStr = (oldTask.assignees || []).join(' - ');
+        const newAssStr = newAssignees.join(' - ');
+        if (oldAssStr !== newAssStr)
+            changes.push({ field: 'assignees', oldValue: oldAssStr, newValue: newAssStr });
+        if (oldTask.progress !== newProgress)
+            changes.push({ field: 'progress', oldValue: String(oldTask.progress) + '%', newValue: String(newProgress) + '%' });
+        if ((oldTask.start || '') !== newStart)
+            changes.push({ field: 'start', oldValue: oldTask.start || '', newValue: newStart });
+        if (oldTask.effort !== newEffort)
+            changes.push({ field: 'effort', oldValue: String(oldTask.effort) + ' gün', newValue: String(newEffort) + ' gün' });
+        if ((oldTask.end || '') !== newEnd)
+            changes.push({ field: 'end', oldValue: oldTask.end || '', newValue: newEnd });
+        if ((oldTask.taskType || '') !== newTaskType)
+            changes.push({ field: 'taskType', oldValue: oldTask.taskType || '', newValue: newTaskType });
+        if (oldCatId && newCatId && oldCatId !== newCatId) {
+            const oldCatObj = state.categories.find(c => c.id === oldCatId);
+            const newCatObj = state.categories.find(c => c.id === newCatId);
+            changes.push({ field: 'category', oldValue: oldCatObj ? oldCatObj.name : oldCatId, newValue: newCatObj ? newCatObj.name : newCatId });
+        }
+        return changes;
+    }
+
+    // ===== DATE RANGE =====
+    // Build workday-only date array
+    function getWorkdays(startDate, endDate) {
+        const days = [];
+        let d = new Date(startDate);
+        while (d <= endDate) {
+            if (isWorkday(d)) {
+                days.push(new Date(d));
+            }
+            d = addDays(d, 1);
+        }
+        return days;
+    }
+
+    function getDateRange() {
+        let minDate = null, maxDate = null;
+        state.categories.forEach(cat => {
+            cat.tasks.forEach(task => {
+                if (task.start) {
+                    const s = parseDate(task.start);
+                    if (!minDate || s < minDate) minDate = new Date(s);
+                }
+                if (task.end) {
+                    const e = parseDate(task.end);
+                    if (!maxDate || e > maxDate) maxDate = new Date(e);
+                }
+            });
+        });
+        if (!minDate) minDate = new Date();
+        if (!maxDate) { maxDate = new Date(); maxDate.setMonth(maxDate.getMonth() + 3); }
+        minDate.setDate(minDate.getDate() - 7);
+        maxDate.setDate(maxDate.getDate() + 14);
+        // Go to previous Monday
+        while (minDate.getDay() !== 1) minDate.setDate(minDate.getDate() - 1);
+        return { start: minDate, end: maxDate };
+    }
+
+    // ===== SCHEDULING RULES =====
+    function applySchedulingRules(catId) {
+        const cat = state.categories.find(c => c.id === catId);
+        if (!cat) return false;
+
+        let anyChanged = false;
+        let changed = true;
+        let iterations = 0;
+        const MAX_ITER = 100;
+
+        while (changed && iterations < MAX_ITER) {
+            changed = false;
+            iterations++;
+
+            // Rule 1: Same-name tasks — Development end → Test start (next working day)
+            const tasksByName = {};
+            cat.tasks.forEach(task => {
+                if (!task.name) return;
+                if (!tasksByName[task.name]) tasksByName[task.name] = [];
+                tasksByName[task.name].push(task);
+            });
+            Object.values(tasksByName).forEach(group => {
+                if (group.length < 2) return;
+                const devTask = group.find(t => t.taskType === 'Development');
+                const testTask = group.find(t => t.taskType === 'Test');
+                if (devTask && devTask.end && testTask && testTask.effort &&
+                    (devTask.assignees || []).length === 1 && (testTask.assignees || []).length === 1) {
+                    const minTestStart = nextWorkingDay(devTask.end);
+                    if (minTestStart && (!testTask.start || testTask.start < minTestStart)) {
+                        testTask.start = minTestStart;
+                        testTask.end = calcEndDate(testTask.start, testTask.effort);
+                        changed = true;
+                        anyChanged = true;
+                    }
+                }
+            });
+
+            // Rule 2: Same person, no date overlap within category
+            const tasksByPerson = {};
+            cat.tasks.forEach(task => {
+                if (!task.start || !task.end || (task.assignees || []).length !== 1) return;
+                (task.assignees || []).forEach(person => {
+                    if (!tasksByPerson[person]) tasksByPerson[person] = [];
+                    if (!tasksByPerson[person].includes(task)) tasksByPerson[person].push(task);
+                });
+            });
+            Object.values(tasksByPerson).forEach(personTasks => {
+                if (personTasks.length < 2) return;
+                personTasks.sort((a, b) => a.start.localeCompare(b.start));
+                let i = 0;
+                while (i < personTasks.length - 1) {
+                    const curr = personTasks[i];
+                    const next = personTasks[i + 1];
+                    if (curr.end && next.start && next.start <= curr.end) {
+                        const newStart = nextWorkingDay(curr.end);
+                        if (newStart > next.start) {
+                            next.start = newStart;
+                            next.end = calcEndDate(next.start, next.effort || 1);
+                            changed = true;
+                            anyChanged = true;
+                            personTasks.sort((a, b) => a.start.localeCompare(b.start));
+                            i = 0;
+                            continue;
+                        }
+                    }
+                    i++;
+                }
+            });
+
+            // Rule 3: Test tasks with no same-named Development task must start
+            // after the latest Development end date in the category.
+            const namesWithBothDevAndTest = new Set(
+                Object.entries(tasksByName)
+                    .filter(([, g]) => g.some(t => t.taskType === 'Development') && g.some(t => t.taskType === 'Test'))
+                    .map(([name]) => name)
+            );
+            const maxDevEnd = cat.tasks
+                .filter(t => t.taskType === 'Development' && t.end)
+                .reduce((max, t) => (!max || t.end > max ? t.end : max), null);
+            if (maxDevEnd) {
+                cat.tasks.forEach(task => {
+                    if (task.taskType !== 'Test') return;
+                    if (namesWithBothDevAndTest.has(task.name)) return; // Rule 1 covers these
+                    if (!task.start || !task.effort) return;
+                    if ((task.assignees || []).length !== 1) return;
+                    if (task.start <= maxDevEnd) {
+                        task.start = nextWorkingDay(maxDevEnd);
+                        task.end = calcEndDate(task.start, task.effort);
+                        changed = true;
+                        anyChanged = true;
+                    }
+                });
+            }
+        }
+        return anyChanged;
+    }
+
+    function applyAllSchedulingRules() {
+        state.categories.forEach(cat => applySchedulingRules(cat.id));
+        addLog('schedule_applied', '', '', []);
+        saveState();
+        render();
+    }
+
+    // ===== RENDERING =====
+    function render() {
+        renderTaskPanel();
+        renderGanttPanel();
+        setupScrollSync();
+        updateTodayInfo();
+    }
+
+    function updateTodayInfo() {
+        const today = new Date();
+        document.getElementById('todayInfo').textContent = `Bugün: ${formatDisplay(formatISO(today))}`;
+
+        // Project stats
+        let minStart = null, maxEnd = null, totalEffort = 0;
+        state.categories.forEach(cat => {
+            cat.tasks.forEach(task => {
+                if (task.start) {
+                    const s = parseDate(task.start);
+                    if (!minStart || s < minStart) minStart = s;
+                }
+                if (task.end) {
+                    const e = parseDate(task.end);
+                    if (!maxEnd || e > maxEnd) maxEnd = e;
+                }
+                if (task.effort) totalEffort += (task.effort || 0);
+            });
+        });
+        const statsDiv = document.getElementById('projectStats');
+        if (minStart && maxEnd) {
+            statsDiv.innerHTML =
+                `<span style="background:rgba(255,255,255,0.12);padding:4px 10px;border-radius:4px">Başlangıç: <strong>${formatDisplay(formatISO(minStart))}</strong></span>` +
+                `<span style="background:rgba(255,255,255,0.12);padding:4px 10px;border-radius:4px">Bitiş: <strong>${formatDisplay(formatISO(maxEnd))}</strong></span>` +
+                `<span style="background:rgba(255,255,255,0.12);padding:4px 10px;border-radius:4px">Toplam Efor: <strong>${totalEffort} iş günü</strong></span>`;
+        } else {
+            statsDiv.innerHTML = '';
+        }
+    }
+
+    function renderTaskPanel() {
+        const container = document.getElementById('taskBody');
+        let html = '';
+        state.categories.forEach(cat => {
+            const catProgress = cat.tasks.length > 0
+                ? Math.round(cat.tasks.reduce((sum, t) => sum + t.progress, 0) / cat.tasks.length)
+                : 0;
+            html += `<div class="category-row">
+                <span class="cat-name" onclick="toggleCategory('${cat.id}')">${cat.collapsed ? '▶' : '▼'} ${escapeHtml(cat.name)} <span style="font-weight:400;font-size:11px;opacity:0.7">(${catProgress}%)</span></span>
+                <div class="cat-actions">
+                    <button class="cat-btn" title="Görev Ekle" onclick="showTaskModal('${cat.id}')">➕</button>
+                    <button class="cat-btn" title="Düzenle" onclick="showCategoryModal('${cat.id}')">✏️</button>
+                </div>
+            </div>`;
+            if (!cat.collapsed) {
+                cat.tasks.forEach((task, idx) => {
+                    const isFirst = idx === 0;
+                    const isLast = idx === cat.tasks.length - 1;
+                    html += `<div class="task-row ${selectedTaskId === task.id ? 'selected' : ''}" 
+                                 onclick="showTaskModal('${cat.id}','${task.id}')">
+                        <div class="reorder-btns">
+                            <button class="reorder-btn" title="Yukarı" onclick="event.stopPropagation();moveTask('${cat.id}',${idx},-1)" ${isFirst ? 'disabled style="visibility:hidden"' : ''}>▲</button>
+                            <button class="reorder-btn" title="Aşağı" onclick="event.stopPropagation();moveTask('${cat.id}',${idx},1)" ${isLast ? 'disabled style="visibility:hidden"' : ''}>▼</button>
+                        </div>
+                        <div title="${escapeHtml(task.name)}"><span class="task-type-dot" style="background:${getTaskTypeColor(task)}"></span>${escapeHtml(task.name)}</div>
+                        <div title="${escapeHtml((task.assignees||[]).join(' - '))}">${escapeHtml((task.assignees||[]).join(' - ') || '-')}</div>
+                        <div class="progress-cell">${task.progress}%</div>
+                        <div>${formatDisplay(task.start)}</div>
+                        <div class="effort-cell">${task.effort || '-'}</div>
+                        <div>${formatDisplay(task.end)}</div>
+                    </div>`;
+                });
+            }
+        });
+        container.innerHTML = html;
+    }
+
+    function updateProgress(catId, taskId, value) {
+        let v = parseInt(value) || 0;
+        if (v < 0) v = 0;
+        if (v > 100) v = 100;
+        const cat = state.categories.find(c => c.id === catId);
+        if (cat) {
+            const task = cat.tasks.find(t => t.id === taskId);
+            if (task) {
+                task.progress = v;
+                saveState();
+                renderGanttPanel();
+                setupScrollSync();
+            }
+        }
+    }
+
+    function moveTask(catId, index, direction) {
+        const cat = state.categories.find(c => c.id === catId);
+        if (!cat) return;
+        const newIndex = index + direction;
+        if (newIndex < 0 || newIndex >= cat.tasks.length) return;
+        const tasks = cat.tasks;
+        [tasks[index], tasks[newIndex]] = [tasks[newIndex], tasks[index]];
+        saveState();
+        render();
+    }
+
+    function renderGanttPanel() {
+        const range = getDateRange();
+        const workdays = getWorkdays(range.start, range.end);
+        const totalDays = workdays.length;
+        const totalWidth = totalDays * DAY_WIDTH;
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        // Header
+        let headerHtml = '';
+        
+        // Week row - group workdays by week
+        headerHtml += `<div class="gantt-header-weeks" style="width:${totalWidth}px">`;
+        let weekStart = 0;
+        for (let i = 0; i <= totalDays; i++) {
+            const isNewWeek = i === totalDays || (i > 0 && workdays[i].getDay() === 1);
+            if (isNewWeek && i > weekStart) {
+                const count = i - weekStart;
+                headerHtml += `<div class="week-cell" style="width:${count * DAY_WIDTH}px">${formatWeek(workdays[weekStart])}</div>`;
+                weekStart = i;
+            }
+        }
+        headerHtml += '</div>';
+
+        // Day row (workdays only)
+        headerHtml += `<div class="gantt-header-days" style="width:${totalWidth}px">`;
+        for (let i = 0; i < totalDays; i++) {
+            const d = workdays[i];
+            let cls = 'day-header-cell';
+            if (isHoliday(d)) cls += ' holiday';
+            headerHtml += `<div class="${cls}" style="width:${DAY_WIDTH}px">${d.getDate()}</div>`;
+        }
+        headerHtml += '</div>';
+        document.getElementById('ganttHeader').innerHTML = headerHtml;
+
+        // Body rows
+        let bodyHtml = `<div style="position:relative;width:${totalWidth}px">`;
+
+        // Today line
+        const todayIdx = workdays.findIndex(d => formatISO(d) === formatISO(today));
+        if (todayIdx >= 0) {
+            bodyHtml += `<div class="today-line" style="left:${todayIdx * DAY_WIDTH + DAY_WIDTH / 2}px"></div>`;
+        }
+
+        state.categories.forEach(cat => {
+            // Category row
+            bodyHtml += `<div class="gantt-row category-gantt-row">`;
+            for (let i = 0; i < totalDays; i++) {
+                const d = workdays[i];
+                let cls = 'gantt-cell';
+                if (isHoliday(d)) cls += ' holiday-bg';
+                bodyHtml += `<div class="${cls}" style="width:${DAY_WIDTH}px"></div>`;
+            }
+            bodyHtml += '</div>';
+
+            if (!cat.collapsed) {
+                cat.tasks.forEach(task => {
+                    bodyHtml += renderGanttTaskRow(task, cat, workdays, totalDays, today);
+                });
+            }
+        });
+
+        bodyHtml += '</div>';
+        document.getElementById('ganttBody').innerHTML = bodyHtml;
+    }
+
+    function renderGanttTaskRow(task, cat, workdays, totalDays, today) {
+        const typeColor = getTaskTypeColor(task);
+        const taskStart = task.start ? parseDate(task.start) : null;
+        const taskEnd = task.end ? parseDate(task.end) : null;
+        
+        // Count working days in task range for progress calculation
+        let taskWorkdays = 0;
+        if (taskStart && taskEnd) {
+            for (let i = 0; i < totalDays; i++) {
+                const d = workdays[i];
+                if (d >= taskStart && d <= taskEnd && !isHoliday(d)) taskWorkdays++;
+            }
+        }
+        const completedWorkdays = Math.floor(taskWorkdays * task.progress / 100);
+
+        let html = `<div class="gantt-row">`;
+        let workdayCount = 0;
+        for (let i = 0; i < totalDays; i++) {
+            const d = workdays[i];
+            let style = `width:${DAY_WIDTH}px;`;
+            let cls = 'gantt-cell';
+            let tooltip = '';
+
+            if (taskStart && taskEnd && d >= taskStart && d <= taskEnd) {
+                if (isHoliday(d)) {
+                    style += 'background:#d0d0d0;';
+                    tooltip = getHolidayDesc(d);
+                } else {
+                    if (workdayCount < completedWorkdays) {
+                        style += `background:${getLightColor(typeColor)};`;
+                        tooltip = `${task.name} - Tamamlanan (%${task.progress})`;
+                    } else {
+                        style += `background:${typeColor};`;
+                        tooltip = `${task.name} - Devam eden`;
+                    }
+                    workdayCount++;
+                }
+            } else {
+                if (isHoliday(d)) {
+                    // outside task range holiday: no special styling
+                }
+            }
+
+            const tooltipAttr = tooltip ? `onmouseenter="showTooltip(event,'${escapeAttr(tooltip)}')" onmouseleave="hideTooltip()"` : '';
+            html += `<div class="${cls}" style="${style}" ${tooltipAttr}></div>`;
+        }
+        html += '</div>';
+        return html;
+    }
+
+    // ===== SCROLL SYNC =====
+    function setupScrollSync() {
+        const taskBody = document.getElementById('taskBody');
+        const ganttBody = document.getElementById('ganttBody');
+        const ganttHeader = document.getElementById('ganttHeader');
+
+        let syncing = false;
+        taskBody.onscroll = function() {
+            if (syncing) return;
+            syncing = true;
+            ganttBody.scrollTop = taskBody.scrollTop;
+            syncing = false;
+        };
+        ganttBody.onscroll = function() {
+            if (syncing) return;
+            syncing = true;
+            taskBody.scrollTop = ganttBody.scrollTop;
+            ganttHeader.scrollLeft = ganttBody.scrollLeft;
+            syncing = false;
+        };
+
+        // Scroll to today
+        const range = getDateRange();
+        const workdays = getWorkdays(range.start, range.end);
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const todayIdx = workdays.findIndex(d => formatISO(d) === formatISO(today));
+        if (todayIdx > 0) {
+            const scrollX = Math.max(0, todayIdx * DAY_WIDTH - ganttBody.clientWidth / 3);
+            ganttBody.scrollLeft = scrollX;
+        }
+    }
+
+    // ===== TOOLTIP =====
+    function showTooltip(event, text) {
+        const tip = document.getElementById('tooltip');
+        tip.textContent = text;
+        tip.style.display = 'block';
+        tip.style.left = (event.clientX + 12) + 'px';
+        tip.style.top = (event.clientY - 30) + 'px';
+    }
+
+    function hideTooltip() {
+        document.getElementById('tooltip').style.display = 'none';
+    }
+
+    // ===== MODAL HELPERS =====
+    function openModal(id) { document.getElementById(id).classList.add('active'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+    // ===== TASK MODAL =====
+    function showTaskModal(catId, taskId) {
+        const title = document.getElementById('taskModalTitle');
+        const catSelect = document.getElementById('taskCategory');
+        const deleteBtn = document.getElementById('taskDeleteBtn');
+
+        // Populate category dropdown
+        catSelect.innerHTML = state.categories.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+
+        const selectedAssignees = (() => {
+            if (taskId) {
+                const cat = state.categories.find(c => c.id === catId);
+                const task = cat ? cat.tasks.find(t => t.id === taskId) : null;
+                return task ? (task.assignees || []) : [];
+            }
+            return [];
+        })();
+
+        // Render assignee chips from teamMembers
+        const chipsDiv = document.getElementById('taskAssigneeChips');
+        chipsDiv.innerHTML = (state.teamMembers || []).map(m =>
+            `<div class="assignee-chip${selectedAssignees.includes(m) ? ' selected' : ''}" onclick="toggleAssigneeChip(this)" data-name="${escapeAttr(m)}">${escapeHtml(m)}</div>`
+        ).join('');
+
+        if (taskId) {
+            // Edit mode
+            title.textContent = 'Görevi Düzenle';
+            deleteBtn.style.display = 'block';
+            const cat = state.categories.find(c => c.id === catId);
+            const task = cat ? cat.tasks.find(t => t.id === taskId) : null;
+            if (task) {
+                catSelect.value = catId;
+                document.getElementById('taskName').value = task.name;
+                document.getElementById('taskType').value = task.taskType || 'Development';
+                updateTaskTypePreview();
+                document.getElementById('taskProgress').value = task.progress;
+                document.getElementById('taskStart').value = task.start || '';
+                document.getElementById('taskEffort').value = task.effort || '';
+                document.getElementById('taskEnd').value = task.end || '';
+                document.getElementById('taskEditId').value = taskId;
+                document.getElementById('taskEditCatId').value = catId;
+            }
+        } else {
+            // Add mode
+            title.textContent = 'Görev Ekle';
+            deleteBtn.style.display = 'none';
+            if (catId) catSelect.value = catId;
+            document.getElementById('taskName').value = '';
+            document.getElementById('taskType').value = 'Development';
+            updateTaskTypePreview();
+            document.getElementById('taskProgress').value = 0;
+            document.getElementById('taskStart').value = '';
+            document.getElementById('taskEffort').value = 5;
+            document.getElementById('taskEnd').value = '';
+            document.getElementById('taskEditId').value = '';
+            document.getElementById('taskEditCatId').value = '';
+        }
+
+        openModal('taskModal');
+    }
+
+    function toggleAssigneeChip(el) {
+        el.classList.toggle('selected');
+    }
+
+    function saveTask() {
+        const catId = document.getElementById('taskCategory').value;
+        const name = document.getElementById('taskName').value.trim();
+        const taskType = document.getElementById('taskType').value;
+        const assignees = Array.from(document.querySelectorAll('#taskAssigneeChips .assignee-chip.selected')).map(el => el.dataset.name);
+        const progress = parseInt(document.getElementById('taskProgress').value) || 0;
+        const start = document.getElementById('taskStart').value;
+        const effort = parseInt(document.getElementById('taskEffort').value) || 0;
+        let end = document.getElementById('taskEnd').value;
+
+        if (!name) { alert('Görev adı boş olamaz!'); return; }
+        if (!catId) { alert('Kategori seçin!'); return; }
+
+        // Auto-calculate end if not provided
+        if (start && effort && !end) {
+            end = calcEndDate(start, effort);
+        }
+
+        const editId = document.getElementById('taskEditId').value;
+        const editCatId = document.getElementById('taskEditCatId').value;
+
+        const cat = state.categories.find(c => c.id === catId);
+        if (!cat) return;
+
+        if (editId) {
+            // If category changed, move the task
+            if (editCatId !== catId) {
+                const oldCat = state.categories.find(c => c.id === editCatId);
+                let oldTask = null;
+                if (oldCat) {
+                    oldTask = oldCat.tasks.find(t => t.id === editId);
+                }
+                const changes = oldTask ? buildTaskChanges(oldTask, name, assignees, progress, start, effort, end, taskType, editCatId, catId) : [];
+                if (oldCat) {
+                    oldCat.tasks = oldCat.tasks.filter(t => t.id !== editId);
+                }
+                cat.tasks.push({ id: editId, name, assignees, progress, start, effort, end, taskType });
+                addLog('task_edit', name, cat.name, changes);
+            } else {
+                const task = cat.tasks.find(t => t.id === editId);
+                if (task) {
+                    const changes = buildTaskChanges(task, name, assignees, progress, start, effort, end, taskType, null, null);
+                    task.name = name;
+                    task.assignees = assignees;
+                    task.progress = progress;
+                    task.start = start;
+                    task.effort = effort;
+                    task.end = end;
+                    task.taskType = taskType;
+                    addLog('task_edit', name, cat.name, changes);
+                }
+            }
+        } else {
+            cat.tasks.push({ id: newId('t'), name, assignees, progress, start, effort, end, taskType });
+            addLog('task_create', name, cat.name, []);
+        }
+
+        saveState();
+        closeModal('taskModal');
+        render();
+    }
+
+    function deleteTaskConfirm() {
+        const editId = document.getElementById('taskEditId').value;
+        const editCatId = document.getElementById('taskEditCatId').value;
+        if (!editId) return;
+        if (!confirm('Bu görevi silmek istediğinize emin misiniz?')) return;
+
+        const cat = state.categories.find(c => c.id === editCatId);
+        if (cat) {
+            const task = cat.tasks.find(t => t.id === editId);
+            const taskName = task ? task.name : editId;
+            cat.tasks = cat.tasks.filter(t => t.id !== editId);
+            addLog('task_delete', taskName, cat.name, []);
+        }
+        saveState();
+        closeModal('taskModal');
+        render();
+    }
+
+    // ===== TEAM MODAL =====
+    function showTeamModal() {
+        renderTeamMemberList();
+        document.getElementById('newMemberName').value = '';
+        openModal('teamModal');
+    }
+
+    function renderTeamMemberList() {
+        const list = document.getElementById('teamMemberList');
+        const members = state.teamMembers || [];
+        list.innerHTML = members.map(m =>
+            `<div class="team-member-item">
+                <span>${escapeHtml(m)}</span>
+                <button class="team-remove" onclick="removeTeamMember('${escapeAttr(m)}')" title="Sil">✕</button>
+            </div>`
+        ).join('');
+        if (members.length === 0) {
+            list.innerHTML = '<div style="padding:12px;color:#999;text-align:center">Ekipte kimse yok</div>';
+        }
+    }
+
+    function addTeamMember() {
+        const input = document.getElementById('newMemberName');
+        const name = input.value.trim();
+        if (!name) { alert('Ad boş olamaz!'); return; }
+        if (!state.teamMembers) state.teamMembers = [];
+        if (state.teamMembers.includes(name)) { alert('Bu kişi zaten ekipte!'); return; }
+        state.teamMembers.push(name);
+        input.value = '';
+        saveState();
+        renderTeamMemberList();
+    }
+
+    function removeTeamMember(name) {
+        if (!confirm(`"${name}" ekipten çıkarılacak. Görevlerdeki atamaları etkilemez. Devam edilsin mi?`)) return;
+        state.teamMembers = (state.teamMembers || []).filter(m => m !== name);
+        saveState();
+        renderTeamMemberList();
+    }
+
+    // Auto-calc end date when start/effort changes
+    function updateTaskTypePreview() {
+        const v = document.getElementById('taskType').value;
+        document.getElementById('taskTypePreview').style.background = TASK_TYPE_COLORS[v] || '#ccc';
+    }
+
+    document.getElementById('taskStart').addEventListener('change', validateStartDate);
+    document.getElementById('taskEffort').addEventListener('input', autoCalcEnd);
+
+    function validateStartDate() {
+        const input = document.getElementById('taskStart');
+        const start = input.value;
+        if (!start) return;
+        const d = parseDate(start);
+        if (isWeekend(d)) {
+            alert('Başlangıç tarihi hafta sonuna denk geliyor! Lütfen bir iş günü seçin.');
+            input.value = '';
+            return;
+        }
+        if (isHoliday(d)) {
+            alert('Başlangıç tarihi tatil gününe denk geliyor (' + getHolidayDesc(d) + ')! Lütfen bir iş günü seçin.');
+            input.value = '';
+            return;
+        }
+        autoCalcEnd();
+    }
+
+    function autoCalcEnd() {
+        const start = document.getElementById('taskStart').value;
+        const effort = parseInt(document.getElementById('taskEffort').value) || 0;
+        if (start && effort > 0) {
+            document.getElementById('taskEnd').value = calcEndDate(start, effort);
+        }
+    }
+
+    // ===== CATEGORY MODAL =====
+    function showCategoryModal(catId) {
+        const title = document.getElementById('catModalTitle');
+        const deleteBtn = document.getElementById('catDeleteBtn');
+
+        if (catId) {
+            const cat = state.categories.find(c => c.id === catId);
+            if (cat) {
+                title.textContent = 'Kategori Düzenle';
+                deleteBtn.style.display = 'block';
+                document.getElementById('catName').value = cat.name;
+                document.getElementById('catEditId').value = catId;
+            }
+        } else {
+            title.textContent = 'Yeni Kategori';
+            deleteBtn.style.display = 'none';
+            document.getElementById('catName').value = '';
+            document.getElementById('catEditId').value = '';
+        }
+
+        openModal('categoryModal');
+    }
+
+    function saveCategory() {
+        const name = document.getElementById('catName').value.trim();
+        const editId = document.getElementById('catEditId').value;
+
+        if (!name) { alert('Kategori adı boş olamaz!'); return; }
+
+        if (editId) {
+            const cat = state.categories.find(c => c.id === editId);
+            if (cat) {
+                const changes = cat.name !== name ? [{ field: 'catName', oldValue: cat.name, newValue: name }] : [];
+                cat.name = name;
+                addLog('category_edit', '', name, changes);
+            }
+        } else {
+            const newCatId = newId('c');
+            const defaultTasks = TASK_TYPES.map(t => ({
+                id: newId('t'), name: t, assignee: '', progress: 0, start: '', effort: 5, end: '', taskType: t
+            }));
+            state.categories.push({ id: newCatId, name, collapsed: false, tasks: defaultTasks });
+            addLog('category_create', '', name, []);
+        }
+
+        saveState();
+        closeModal('categoryModal');
+        render();
+    }
+
+    function deleteCategoryConfirm() {
+        const editId = document.getElementById('catEditId').value;
+        if (!editId) return;
+        const cat = state.categories.find(c => c.id === editId);
+        if (!cat) return;
+        if (cat.tasks.length > 0) {
+            if (!confirm(`"${cat.name}" kategorisinde ${cat.tasks.length} görev var. Bu kategoriyi ve tüm görevlerini silmek istediğinize emin misiniz?`)) return;
+        } else {
+            if (!confirm(`"${cat.name}" kategorisini silmek istediğinize emin misiniz?`)) return;
+        }
+        const catName = cat.name;
+        state.categories = state.categories.filter(c => c.id !== editId);
+        addLog('category_delete', '', catName, []);
+        saveState();
+        closeModal('categoryModal');
+        render();
+    }
+
+    // ===== HOLIDAY MODAL =====
+    function showHolidayModal() {
+        renderHolidayList();
+        openModal('holidayModal');
+    }
+
+    function renderHolidayList() {
+        const list = document.getElementById('holidayList');
+        const sorted = [...state.holidays].sort((a, b) => a.date.localeCompare(b.date));
+        list.innerHTML = sorted.map(h =>
+            `<div class="holiday-item">
+                <span><strong>${formatDisplay(h.date)}</strong> — ${escapeHtml(h.desc || '')}</span>
+                <button class="holiday-remove" onclick="removeHoliday('${h.date}')" title="Sil">✕</button>
+            </div>`
+        ).join('');
+        if (sorted.length === 0) {
+            list.innerHTML = '<div style="padding:12px;color:#999;text-align:center">Henüz tatil günü eklenmedi</div>';
+        }
+    }
+
+    function addHoliday() {
+        const date = document.getElementById('holidayDate').value;
+        const desc = document.getElementById('holidayDesc').value.trim();
+        if (!date) { alert('Tarih seçin!'); return; }
+        if (state.holidays.some(h => h.date === date)) { alert('Bu tarih zaten ekli!'); return; }
+        state.holidays.push({ date, desc });
+        document.getElementById('holidayDate').value = '';
+        document.getElementById('holidayDesc').value = '';
+        saveState();
+        addLog('holiday_add', desc || date, '', []);
+        renderHolidayList();
+        render();
+    }
+
+    function removeHoliday(date) {
+        const hEntry = state.holidays.find(h => h.date === date);
+        const hDesc = hEntry ? (hEntry.desc || date) : date;
+        state.holidays = state.holidays.filter(h => h.date !== date);
+        saveState();
+        addLog('holiday_remove', hDesc, '', []);
+        renderHolidayList();
+        render();
+    }
+
+    // ===== TASK SELECTION & CATEGORY TOGGLE =====
+    function selectTask(taskId) {
+        selectedTaskId = taskId;
+        document.querySelectorAll('.task-row').forEach(el => el.classList.remove('selected'));
+        const rows = document.querySelectorAll('.task-row');
+        // selection is now handled via modal open
+    }
+
+    function toggleCategory(catId) {
+        const cat = state.categories.find(c => c.id === catId);
+        if (cat) {
+            cat.collapsed = !cat.collapsed;
+            saveState();
+            render();
+        }
+    }
+
+    // ===== ESCAPE HELPERS =====
+    function escapeHtml(str) {
+        if (!str) return '';
+        return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function escapeAttr(str) {
+        if (!str) return '';
+        return str.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+
+    // ===== KEYBOARD SHORTCUTS =====
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            document.querySelectorAll('.modal-overlay.active').forEach(m => {
+                if (m.id === 'userModal' && userModalRequired) return;
+                m.classList.remove('active');
+            });
+        }
+    });
+
+    // Close modals on overlay click (blocked for userModal when required)
+    document.querySelectorAll('.modal-overlay').forEach(overlay => {
+        overlay.addEventListener('click', function(e) {
+            if (e.target !== this) return;
+            if (this.id === 'userModal' && userModalRequired) return;
+            this.classList.remove('active');
+        });
+    });
+
+    // ===== RESIZE HANDLE =====
+    function initResize() {
+        const handle = document.getElementById('resizeHandle');
+        const panel = document.getElementById('taskPanel');
+        let startX, startWidth;
+
+        handle.addEventListener('mousedown', function(e) {
+            startX = e.clientX;
+            startWidth = panel.offsetWidth;
+            handle.classList.add('active');
+            document.body.style.cursor = 'col-resize';
+            document.body.style.userSelect = 'none';
+
+            function onMouseMove(e) {
+                const newWidth = startWidth + (e.clientX - startX);
+                if (newWidth >= 300 && newWidth <= 900) {
+                    panel.style.width = newWidth + 'px';
+                }
+            }
+
+            function onMouseUp() {
+                handle.classList.remove('active');
+                document.body.style.cursor = '';
+                document.body.style.userSelect = '';
+                document.removeEventListener('mousemove', onMouseMove);
+                document.removeEventListener('mouseup', onMouseUp);
+            }
+
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mouseup', onMouseUp);
+        });
+    }
+
+    // ===== INITIALIZATION =====
+    function init() {
+        if (!loadState()) {
+            state = getDefaultData();
+            saveState();
+        }
+        initCurrentUser();
+        render();
+        initResize();
+        if (!currentUser) {
+            showUserModal(true);
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
